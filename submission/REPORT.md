@@ -2,6 +2,8 @@
 
 **Mai Đăng Khương — 2A202603627**
 
+Tôi đo ngày 08/12/2026 trên Windows 11 x64, Intel Core i7-9750H, RAM 16 GiB và NVIDIA GeForce GTX 1650 (4 GiB VRAM, driver 576.88). Tôi dùng llama.cpp b12977 (`1579b0254`, Vulkan), chọn GTX 1650 qua `LLAMA_ARG_DEVICE=Vulkan0` cho `llama-server` và `llama-perplexity`. Tôi dùng hai bản Qwen3-1.7B GGUF đã có trên máy.
+
 ## Khuyến nghị
 
 [điền 2–3 câu: dùng engine nào, bản quant nào, mấy slot (-np); throughput hoặc goodput tại knee dưới SLO; bản đó qua gate hay không.]
@@ -15,7 +17,17 @@
 
 ## 1 · KV calculator
 
-[điền: bytes/token của ba config, công thức đã dùng, và so sánh với số llama-server báo ở cùng -c. Lệch bao nhiêu, vì sao.]
+Với attention chuẩn, tôi tính `2 × layers × kv_heads × head_dim × bytes/element`. Hệ số 2 là hai tensor K và V. `f16` dùng 2 byte/phần tử. `q8_0` dùng 34 byte mỗi block 32 phần tử, gồm 32 giá trị 8 bit và một hệ số FP16. Công thức từ chối các config hybrid, MLA và sliding window thuộc các trường hợp đã nhận diện trong mã.
+
+| Config | Lớp | KV head | Head dim | `f16` byte/token | MiB ở 4.096 token |
+|---|---:|---:|---:|---:|---:|
+| Qwen3-0.6B | 28 | 8 | 128 | 114.688 | 448 |
+| Qwen3-1.7B | 28 | 8 | 128 | 114.688 | 448 |
+| Qwen3-4B | 36 | 8 | 128 | 147.456 | 576 |
+| Qwen3-8B | 36 | 8 | 128 | 147.456 | 576 |
+| Qwen3-14B | 40 | 8 | 128 | 163.840 | 640 |
+
+Trên `Qwen3-1.7B-Q4_K_M.gguf`, `-c 4096 -np 1 -v`, tôi đối chiếu dòng cấp phát thực sau lượt dò bộ nhớ. Kết quả `f16` là 448,00 MiB và `q8_0` là 238,00 MiB, cả hai lệch 0,00% so với tính toán. `q8_0` bật Flash Attention và giảm 210 MiB KV, tương đương 46,875%. Số MiB này chỉ tính KV cache. [Số liệu KV](../results/kv.json)
 
 ## 2 · Thứ tự prompt
 
