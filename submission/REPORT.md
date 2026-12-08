@@ -57,9 +57,36 @@ Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): [điền ba 
 
 **SLO ghi trước khi đo.** TTFT p95 ≤ 2 giây và ITL trung bình mỗi request ≤ 100 ms, kiểm ở phân vị 95 trên mỗi mức tải. Tôi dự đoán 2 slot có thể đẩy knee lên so với 1 slot, còn 4 slot có thể làm tăng ITL khi nhiều lượt cùng decode.
 
-[điền: p95 TTFT theo rate cho từng -np, knee của từng đường, đổi lại ITL thế nào khi thêm slot.]
+Tôi làm nóng từng slot bằng hai đợt request đồng thời, dùng chung phần đầu của prompt và tắt bộ cache prompt trong RAM để phép đo dựa trên KV theo slot. Mỗi mức có 20 request open-loop. Tôi dùng chung chuỗi khoảng cách Poisson (seed `22`), chuỗi câu hỏi và độ dài đầu ra 32 token (`ignore_eos`) ở mọi mức. Tôi giữ context 4.096 token mỗi slot (`-c = 4096 × -np`). Knee là mức tải cao nhất trong dãy liên tiếp thỏa hai ngưỡng phân vị và tiêu chí ổn định của bộ đo.
 
-![Knee](../results/sweep.svg)
+**Q4_K_M.** Mỗi ô có TTFT p95 (giây) / ITL p95 (ms). ITL p95 lấy trên ITL trung bình của từng request. Dấu `*` đánh dấu điểm bộ đo xếp là hàng chờ không ổn định.
+
+| Tải (req/s) | 1 slot | 2 slot | 4 slot |
+|---:|---:|---:|---:|
+| 0,821 | 1,103 / 17,1 | 0,782 / 29,0 | 5,974 / 196,3 |
+| 1,231 | 1,398 / 16,8 | 1,007 / 27,7 | 12,067 / 249,9 |
+| 1,641 | 1,986 / 16,9 | 1,151 / 26,8 | 7,541 / 133,3* |
+| 2,052 | 3,274 / 16,8* | 1,392 / 27,0 | 10,604 / 156,3* |
+| 2,462 | 4,298 / 17,4* | 2,170 / 27,0 | — |
+| 3,283 | — | 3,395 / 27,1* | — |
+| 4,103 | — | 4,537 / 27,6* | — |
+
+Knee từ 1 lên 2 slot tăng từ 1,641 lên 2,052 req/s. Goodput tại hai điểm tăng từ 1,309 lên 1,737 req/s. Ở cùng tải nhẹ 0,821 req/s, ITL trung vị lần lượt là 17, 26 và 137 ms cho 1, 2 và 4 slot. Bốn slot đã vượt cả hai ngưỡng ngay ở mức thấp nhất đã đo. [Số liệu Q4_K_M](../results/sweep.json)
+
+![Knee của Q4_K_M](../results/sweep.svg)
+
+**Q8_0.** Tôi dùng lại cùng dãy rate và cách làm nóng để có phương án phục vụ đo được nếu Q4_K_M trượt gate.
+
+| Tải (req/s) | 1 slot | 2 slot | 4 slot |
+|---:|---:|---:|---:|
+| 0,821 | 1,546 / 22,5 | 2,598 / 60,7 | 10,071 / 222,7 |
+| 1,231 | 2,365 / 22,4 | 4,675 / 60,6 | 17,211 / 227,1* |
+| 1,641 | 4,365 / 22,7* | 7,091 / 61,2* | 18,702 / 225,6* |
+| 2,052 | 5,939 / 22,5* | 10,878 / 92,9* | 20,878 / 218,6* |
+
+Q8_0 đạt knee 0,821 req/s ở 1 slot, goodput 0,793 req/s. Ở cùng mức tải nhẹ, ITL trung vị tăng từ 22 lên 56 rồi 195 ms khi thêm slot. Hai và bốn slot vượt SLO TTFT ngay ở mức thấp nhất đã đo. Các giới hạn này áp dụng cho dãy rate đã thử. [Số liệu Q8_0](../results/sweep_q8.json)
+
+![Knee của Q8_0](../results/sweep_q8.svg)
 
 ## Giới hạn
 
