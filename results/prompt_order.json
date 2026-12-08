@@ -294,6 +294,7 @@
    ],
    "ttft_median_s": 0.10190414999669883,
    "ttft_mean_s": 0.14606418499970458,
+   "ttft_std_s": 0.19140276654841862,
    "prompt_n_median": 42.5,
    "cache_n_median": 2990.0
   },
@@ -581,6 +582,7 @@
    ],
    "ttft_median_s": 3.7253742500033695,
    "ttft_mean_s": 3.7503800149999735,
+   "ttft_std_s": 0.14855577851510252,
    "prompt_n_median": 3018.5,
    "cache_n_median": 14.0
   },
@@ -868,6 +870,7 @@
    ],
    "ttft_median_s": 3.6105269999970915,
    "ttft_mean_s": 3.655445059998601,
+   "ttft_std_s": 0.14650819723136907,
    "prompt_n_median": 3018.5,
    "cache_n_median": 14.0
   }

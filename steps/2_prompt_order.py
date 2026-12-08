@@ -53,6 +53,7 @@ def run_variant(model: str, layout: str, reuse: int, turns: int, port: int, n_pr
     ttft = [x["ttft_s"] for x in rows]
     return {"variant": f"{layout}·reuse {reuse}", "layout": layout, "cache_reuse": reuse, "argv": [Path(argv[0]).name] + argv[1:],
             "turns": rows, "ttft_median_s": statistics.median(ttft), "ttft_mean_s": statistics.fmean(ttft),
+            "ttft_std_s": statistics.stdev(ttft) if len(ttft) > 1 else None,
             "prompt_n_median": statistics.median(x["prompt_n"] or 0 for x in rows),
             "cache_n_median": statistics.median(x["cache_n"] or 0 for x in rows)}
 
@@ -92,8 +93,10 @@ def main():
         layout, reuse = v.split(":")
         print(f"… {layout} với --cache-reuse {reuse}: {a.turns} lượt")
         runs.append(run_variant(model, layout, int(reuse), a.turns, a.port, a.n_predict))
-    print(table([[r["variant"], f"{r['ttft_median_s'] * 1000:.0f}", int(r["prompt_n_median"]), int(r["cache_n_median"])] for r in runs],
-                ["biến thể", "TTFT trung vị (ms)", "prompt_n trung vị", "cache_n trung vị"]))
+    print(table([[r["variant"], f"{r['ttft_median_s'] * 1000:.0f}",
+                  f"{r['ttft_std_s'] * 1000:.0f}" if r["ttft_std_s"] is not None else None,
+                  int(r["prompt_n_median"]), int(r["cache_n_median"])] for r in runs],
+                ["biến thể", "TTFT trung vị (ms)", "TTFT độ lệch chuẩn mẫu (ms)", "prompt_n trung vị", "cache_n trung vị"]))
     svgplot.lines(
         ROOT / "results" / "prompt_order.svg",
         [{"name": r["variant"], "pts": [(x["turn"] + 1, x["ttft_s"] * 1000) for x in r["turns"]]} for r in runs],

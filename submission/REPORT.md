@@ -6,11 +6,13 @@ Tôi đo ngày 08/12/2026 trên Windows 11 x64, Intel Core i7-9750H, RAM 16 GiB 
 
 ## Khuyến nghị
 
-Tôi chọn llama.cpp b12977 (Vulkan), `Qwen3-1.7B-Q4_K_M.gguf` và `-np 2` cho triển khai thử có giám sát. Cấu hình đạt knee **2,052 req/s** và goodput **1,737 req/s**, với TTFT p95 1,392 giây và ITL p95 27,0 ms. Q4_K_M qua gate đã chốt, dù tỷ lệ trùng token đứng đầu chỉ cao hơn ngưỡng 0,49 điểm phần trăm. Q8_0 cũng qua gate và đạt knee 0,821 req/s ở 1 slot. Do cả hai bản bỏ lỡ các câu COD trong bộ kiểm tra, tôi giữ khâu duyệt của nhân viên cho tác vụ này.
+Tôi chọn llama.cpp b12977 (Vulkan), `Qwen3-1.7B-Q4_K_M.gguf` và `-np 2` để thử nghiệm có giám sát với workload đã đo, trong giới hạn 4.096 token mỗi slot. Cấu hình đạt knee **2,052 req/s** và goodput **1,737 req/s**, với TTFT p95 1,392 giây và ITL p95 27,0 ms. Q4_K_M qua hai cửa đã đo, với tỷ lệ trùng token đứng đầu cao hơn ngưỡng 0,49 điểm phần trăm. Q8_0 cũng qua hai cửa này và đạt knee 0,821 req/s ở 1 slot. Tôi giữ khâu duyệt của nhân viên cho tác vụ COD vì cả hai bản đều sai ba câu thuộc nhóm này.
+
+**Điều kiện trước khi triển khai chính thức.** Cửa 2 còn chờ kiểm chứng. Tôi cần chạy phép thử truy xuất thông tin trong context dài ở độ dài cam kết trước khi triển khai chính thức. Số đo SLO ở đây áp dụng cho workload thử nghiệm với 4.096 token mỗi slot.
 
 | | Giá trị | Lấy từ |
 |---|---|---|
-| Bản quant khuyến nghị | `Qwen3-1.7B-Q4_K_M.gguf` · qua gate | `results/quant.json` |
+| Bản quant khuyến nghị | `Qwen3-1.7B-Q4_K_M.gguf` · qua cửa 1 và 3 | `results/quant.json` |
 | Số slot (`-np`) | 2 | `results/sweep.json` |
 | Knee dưới SLO (req/s) | 2,052 | `results/sweep.json` |
 | SLO đã ghi trước khi đo | TTFT p95 ≤ 2 giây · ITL p95 ≤ 100 ms | Mục 4 |
@@ -33,13 +35,13 @@ Trên `Qwen3-1.7B-Q4_K_M.gguf`, `-c 4096 -np 1 -v`, tôi đối chiếu dòng c�
 
 **Dự đoán trước khi chạy.** A sẽ có TTFT trung vị thấp nhất vì khối system và tool schema tạo một tiền tố ổn định. Tôi dự đoán B sẽ phải tính lại gần hết khối này khi thời gian ở đầu đổi, và `--cache-reuse 256` chỉ giúp nếu engine có thể ghép lại khối phía sau token đã đổi.
 
-Tôi dùng Q4_K_M với `-c 8192 -np 1`, sinh tối đa 8 token, chạy một lượt làm nóng riêng rồi đo 20 lượt mỗi biến thể. Các biến thể dùng cùng chuỗi câu hỏi và mốc giờ.
+Tôi dùng Q4_K_M với `-c 8192 -np 1`, sinh tối đa 8 token, chạy một lượt làm nóng riêng rồi đo 20 lượt mỗi biến thể. Các biến thể dùng cùng chuỗi câu hỏi và mốc giờ. Độ lệch chuẩn mẫu của TTFT được tính trên 20 lượt đo sau khi làm nóng.
 
-| Bố cục | `--cache-reuse` | TTFT trung vị (ms) | `prompt_n` trung vị | `cache_n` trung vị |
-|---|---:|---:|---:|---:|
-| A · Khối cố định ở đầu | 0 | 102 | 42,5 | 2.990 |
-| B · Giờ ở đầu | 0 | 3.725 | 3.018,5 | 14 |
-| B · Giờ ở đầu | 256 | 3.611 | 3.018,5 | 14 |
+| Bố cục | `--cache-reuse` | TTFT trung vị (ms) | TTFT trung bình ± độ lệch chuẩn (ms) | `prompt_n` trung vị | `cache_n` trung vị |
+|---|---:|---:|---:|---:|---:|
+| A · Khối cố định ở đầu | 0 | 102 | 146 ± 191 | 42,5 | 2.990 |
+| B · Giờ ở đầu | 0 | 3.725 | 3.750 ± 149 | 3.018,5 | 14 |
+| B · Giờ ở đầu | 256 | 3.611 | 3.655 ± 147 | 3.018,5 | 14 |
 
 A có TTFT thấp hơn khoảng 36,6 lần so với B ở `reuse 0`. Cả hai phép đo B có cùng số token cache và số token tính lại ở trung vị. Giờ thay đổi làm khớp prefix dừng ở khoảng 14 token. Trong phiên bản này, cơ chế ghép đoạn có thể trượt qua phần dư ở cache khi prompt mới cắt một đoạn cũ. Token giờ mới vẫn chặn việc ghép phần cố định phía sau. [Số liệu từng lượt](../results/prompt_order.json)
 
@@ -58,9 +60,11 @@ Tôi tạo logits gốc từ bản Qwen3-1.7B BF16 đã đối chiếu SHA‑256
 | `Qwen3-1.7B-Q4_K_M.gguf` | 1,03 | 1.054,8 ± 1,8 | 80,0 ± 0,5 | 21/30 (70%) |
 | `Qwen3-1.7B-Q8_0.gguf` | 1,71 | 813,9 ± 7,4 | 54,4 ± 0,3 | 21/30 (70%) |
 
-Trên GTX 1650 với Vulkan, Q4_K_M nhanh hơn Q8_0 khoảng 29,6% ở prefill và 47,2% ở decode. Lợi thế lớn hơn ở decode, còn prefill cũng tăng rõ trên cấu hình này. Hai bản có cùng tổng điểm tiếng Việt nhưng đúng khác nhau ở bốn câu. Cả hai sai cả ba câu về quy tắc COD.
+Trên GTX 1650 với Vulkan, Q4_K_M nhanh hơn Q8_0 khoảng 29,6% ở prefill và 47,2% ở decode. Lợi thế lớn hơn ở decode, còn prefill cũng tăng rõ trên cấu hình này.
 
-| Bản quant | Mean KLD | Trùng token đầu | Tỷ lệ PPL | Chênh điểm LogiX so với Q8_0 | Gate |
+**Cửa 3 có khả năng phân biệt hạn chế trên bộ 30 câu.** Cả hai bản đạt 21/30 (70%). Trong bốn câu có kết quả đúng/sai khác nhau, mỗi bản đúng hai câu. Điểm tổng vì vậy không giúp xếp hạng hai bản. Cả hai cùng sai ba câu COD. Với bộ thử này, việc chọn Q4_K_M dựa vào lợi thế tốc độ và tải phục vụ sau khi đã đạt các ngưỡng chất lượng của lab.
+
+| Bản quant | Mean KLD | Trùng token đầu | Tỷ lệ PPL | Chênh điểm LogiX so với Q8_0 | Kết quả cửa 1 và 3 |
 |---|---:|---:|---:|---:|---|
 | Q4_K_M | 0,018360 | 90,490% | 1,016366 | 0 điểm % | Qua |
 | Q8_0 | 0,001391 | 96,961% | 1,001475 | 0 điểm % | Qua |
@@ -109,5 +113,5 @@ Q8_0 đạt knee 0,821 req/s ở 1 slot, goodput 0,793 req/s. Ở cùng mức t�
 - Tôi đo Qwen3-1.7B, llama.cpp b12977 và Vulkan trên một máy. Bản 8B, engine khác hoặc cấu hình chia GPU khác cần phép đo riêng.
 - Mỗi mức tải có 20 request và một seed. Với cỡ mẫu này, p95 là giá trị lớn thứ hai, nên các lần đến dồn và quá trình làm nóng có thể làm knee dịch chuyển. Các request dùng chung khoảng 3.000 token đầu và đầu ra 32 token. Prefix lạnh, lịch sử dài hoặc câu trả lời dài hơn có thể cho knee thấp hơn.
 - ITL là khoảng cách giữa những sự kiện streaming có nội dung tại client. Các điểm tải 4 slot cho thấy chi phí lớn trên máy này, song phép đo không tách riêng ảnh hưởng của lượng VRAM, lập lịch và phần tính toán trên CPU.
-- Tập LogiX là dữ liệu tổng hợp và chỉ có 30 câu. Mức 70% và lỗi COD cho thấy cần rà soát câu trả lời trong nghiệp vụ thật. Tôi chưa chạy cửa context dài.
+- Tập LogiX là dữ liệu tổng hợp và chỉ có 30 câu. Mức 70% và lỗi COD cho thấy cần rà soát câu trả lời trong nghiệp vụ thật.
 - Phép đo KLD chỉ bao phủ 8 đoạn văn bản LogiX, nên ngưỡng này cần được kiểm lại trên dữ liệu sát lưu lượng thật trước khi mở rộng triển khai.
