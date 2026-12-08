@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import time
@@ -47,15 +48,19 @@ def read_gate() -> dict:
 
 
 def bench(model: str, repeats: int) -> dict:
-    out = subprocess.run([find("llama-bench"), "-m", model, "-p", "512", "-n", "128", "-r", str(repeats), "-o", "json"],
-                         capture_output=True, text=True, timeout=1800)
+    cmd = [find("llama-bench"), "-m", model, "-p", "512", "-n", "128", "-r", str(repeats), "-o", "json"]
+    if device := os.environ.get("LLAMA_ARG_DEVICE"):
+        cmd += ["--device", device]
+    out = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=1800)
     if out.returncode != 0:
         raise SystemExit(f"llama-bench lỗi:\n{out.stderr[-1500:]}")
     rows = json.loads(out.stdout)
     pp = next(r for r in rows if r["n_prompt"] > 0)
     tg = next(r for r in rows if r["n_gen"] > 0)
     return {"pp512_tok_s": pp["avg_ts"], "pp512_std": pp["stddev_ts"], "tg128_tok_s": tg["avg_ts"], "tg128_std": tg["stddev_ts"],
-            "tg128_samples": tg["samples_ts"], "repeats": repeats, "model_type": tg.get("model_type"), "device": tg.get("gpu_info") or tg.get("cpu_info")}
+            "pp512_samples": pp["samples_ts"], "tg128_samples": tg["samples_ts"], "repeats": repeats,
+            "model_type": tg.get("model_type"), "device": tg.get("gpu_info") or tg.get("cpu_info"),
+            "bench_argv": [Path(cmd[0]).name] + cmd[1:]}
 
 
 _NUM = r"([-\d.]+)"
@@ -63,7 +68,7 @@ _NUM = r"([-\d.]+)"
 
 def kld(model: str, base: str, ctx: int, chunks: int, log: Path) -> dict:
     cmd = [find("llama-perplexity"), "-m", model, "--kl-divergence-base", base, "--kl-divergence", "-c", str(ctx), "--chunks", str(chunks)]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    out = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=3600)
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(out.stdout + out.stderr, encoding="utf-8")
     t = out.stdout + out.stderr
@@ -72,15 +77,21 @@ def kld(model: str, base: str, ctx: int, chunks: int, log: Path) -> dict:
            "same_top_pct": grab(r"Same top p:\s*" + _NUM), "ppl_q": grab(r"Mean PPL\(Q\)\s*:\s*" + _NUM),
            "ppl_base": grab(r"Mean PPL\(base\)\s*:\s*" + _NUM), "ppl_ratio": grab(r"Mean PPL\(Q\)/PPL\(base\)\s*:\s*" + _NUM),
            "ctx": ctx, "chunks": chunks, "log": str(log.relative_to(ROOT))}
-    if res["mean_kld"] is None:
+    if out.returncode or any(res[key] is None for key in ("mean_kld", "same_top_pct", "ppl_ratio")):
         raise SystemExit(f"Không đọc được KLD. Xem {log} (base logits phải tính với cùng -c và cùng file văn bản).")
     return res
 
 
 def make_base(base_model: str, ctx: int, chunks: int, out: Path) -> str:
     print(f"… tính base logits từ {Path(base_model).name} ({chunks} chunk × {ctx} token)")
-    subprocess.run([find("llama-perplexity"), "-m", base_model, "-f", str(DATA / "kld_text.txt"), "-c", str(ctx), "--chunks", str(chunks),
-                    "--kl-divergence-base", str(out)], capture_output=True, text=True, timeout=7200, check=True)
+    log = ROOT / "results" / "logs" / "kld-base.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("wb") as stream:
+        process = subprocess.run([find("llama-perplexity"), "-m", base_model, "-f", str(DATA / "kld_text.txt"),
+                                  "-c", str(ctx), "--chunks", str(chunks), "--kl-divergence-base", str(out)],
+                                 stdout=stream, stderr=subprocess.STDOUT, timeout=7200)
+    if process.returncode or not out.is_file() or not out.stat().st_size:
+        raise SystemExit(f"Không tạo được base logits. Xem {log.relative_to(ROOT)}.")
     return str(out)
 
 
@@ -123,7 +134,11 @@ def main():
         v = vi_score(m, a.port)
         rows.append({"model": name, "size_gib": Path(m).stat().st_size / 2**30, **b, "kld": k, "vi": v})
 
-    ref = next((r for r in rows if a.reference and r["model"] == Path(a.reference).name), max(rows, key=lambda r: r["size_gib"]))
+    publish_results(rows, gate, base, a.base_model if not a.kld_base else None, a.reference)
+
+
+def publish_results(rows: list[dict], gate: dict, base: str, base_model: str | None, reference: str | None = None) -> None:
+    ref = next((r for r in rows if reference and r["model"] == Path(reference).name), max(rows, key=lambda r: r["size_gib"]))
     for r in rows:
         drop = ref["vi"]["score_pct"] - r["vi"]["score_pct"]
         doors = {
@@ -144,7 +159,8 @@ def main():
                   {"name": "điểm VN %", "vals": [r["vi"]["score_pct"] for r in rows]},
                   {"name": "same-top %", "vals": [r["kld"]["same_top_pct"] for r in rows]}],
                  title="Quant ladder: tốc độ decode, điểm tiếng Việt, tỉ lệ trùng token đầu", ylabel="")
-    save("quant.json", stamp(f"llama.cpp {version()}", gate_thresholds=gate, kld_base=Path(base).name, rows=rows))
+    save("quant.json", stamp(f"llama.cpp {version()}", gate_thresholds=gate, kld_base=Path(base).name,
+                             kld_base_model=Path(base_model).name if base_model else None, rows=rows))
 
 
 if __name__ == "__main__":

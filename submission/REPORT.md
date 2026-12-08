@@ -1,4 +1,4 @@
-# LAB 22 · Báo cáo: engine + quant nào cho Trợ lý Vận hành trên máy của chúng tôi?
+# LAB 22 · Đo cấu hình phục vụ Trợ lý Vận hành LogiX‑VN
 
 **Mai Đăng Khương — 2A202603627**
 
@@ -6,14 +6,14 @@ Tôi đo ngày 08/12/2026 trên Windows 11 x64, Intel Core i7-9750H, RAM 16 GiB 
 
 ## Khuyến nghị
 
-[điền 2–3 câu: dùng engine nào, bản quant nào, mấy slot (-np); throughput hoặc goodput tại knee dưới SLO; bản đó qua gate hay không.]
+Tôi chọn llama.cpp b12977 (Vulkan), `Qwen3-1.7B-Q4_K_M.gguf` và `-np 2` cho triển khai thử có giám sát. Cấu hình đạt knee **2,052 req/s** và goodput **1,737 req/s**, với TTFT p95 1,392 giây và ITL p95 27,0 ms. Q4_K_M qua gate đã chốt, dù tỷ lệ trùng token đứng đầu chỉ cao hơn ngưỡng 0,49 điểm phần trăm. Q8_0 cũng qua gate và đạt knee 0,821 req/s ở 1 slot. Do cả hai bản bỏ lỡ các câu COD trong bộ kiểm tra, tôi giữ khâu duyệt của nhân viên cho tác vụ này.
 
 | | Giá trị | Lấy từ |
 |---|---|---|
-| Bản quant khuyến nghị | [điền tên file] | `results/quant.json` |
-| Số slot (-np) | [điền] | `results/sweep.json` |
-| Knee dưới SLO (req/s) | [điền] | `results/sweep.json` |
-| SLO đã ghi trước khi đo | TTFT p95 ≤ [điền] s · ITL ≤ [điền] ms | |
+| Bản quant khuyến nghị | `Qwen3-1.7B-Q4_K_M.gguf` · qua gate | `results/quant.json` |
+| Số slot (`-np`) | 2 | `results/sweep.json` |
+| Knee dưới SLO (req/s) | 2,052 | `results/sweep.json` |
+| SLO đã ghi trước khi đo | TTFT p95 ≤ 2 giây · ITL p95 ≤ 100 ms | Mục 4 |
 
 ## 1 · KV calculator
 
@@ -47,9 +47,25 @@ A có TTFT thấp hơn khoảng 36,6 lần so với B ở `reuse 0`. Cả hai ph
 
 ## 3 · Quant ladder và gate
 
-Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): [điền ba ngưỡng và một câu lý do]
+Tôi chốt ngưỡng trước khi đo trong `gate.json`. Mean KLD phải ≤ 0,05 và tỷ lệ trùng token đứng đầu phải ≥ 90%. Điểm LogiX được giảm tối đa 5 điểm phần trăm so với Q8_0, tương đương mất tối đa một câu đúng trên 30 tác vụ. Hai điều kiện đầu giới hạn mức thay đổi của phân phối và token được chọn khi giải mã tham lam. Điều kiện cuối kiểm tra trực tiếp khả năng trả lời tác vụ vận hành.
 
-[điền: bảng kích thước, tg t/s ± độ lệch, pp t/s, mean KLD, same-top %, điểm tiếng Việt, qua/trượt gate. Quant tăng tốc pha nào, không tăng tốc pha nào?]
+Tôi chạy `llama-bench --device Vulkan0 -p 512 -n 128 -r 5` cho từng GGUF, báo cáo trung bình ± độ lệch chuẩn. Với 30 tác vụ tiếng Việt, tôi dùng prompt ngắn, nhiệt độ 0, seed 0 và tối đa 32 token. Bộ chấm trích đáp án rồi đối chiếu với tập đáp án chấp nhận của từng câu.
+
+Tôi tạo logits gốc từ bản Qwen3-1.7B BF16 đã đối chiếu SHA‑256. Hai bản quant dùng chung 8 chunk × 512 token lấy từ `data/logix/kld_text.txt`. Tôi dùng `llama-perplexity --kl-divergence` để đo mean KLD, tỷ lệ trùng token đứng đầu và `PPL(quant)/PPL(BF16)`. [Bản GGUF BF16](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/blob/main/Qwen3-1.7B-BF16.gguf)
+
+| Bản quant | Kích thước (GiB) | pp512 (token/s) | tg128 (token/s) | LogiX |
+|---|---:|---:|---:|---:|
+| `Qwen3-1.7B-Q4_K_M.gguf` | 1,03 | 1.054,8 ± 1,8 | 80,0 ± 0,5 | 21/30 (70%) |
+| `Qwen3-1.7B-Q8_0.gguf` | 1,71 | 813,9 ± 7,4 | 54,4 ± 0,3 | 21/30 (70%) |
+
+Trên GTX 1650 với Vulkan, Q4_K_M nhanh hơn Q8_0 khoảng 29,6% ở prefill và 47,2% ở decode. Lợi thế lớn hơn ở decode, còn prefill cũng tăng rõ trên cấu hình này. Hai bản có cùng tổng điểm tiếng Việt nhưng đúng khác nhau ở bốn câu. Cả hai sai cả ba câu về quy tắc COD.
+
+| Bản quant | Mean KLD | Trùng token đầu | Tỷ lệ PPL | Chênh điểm LogiX so với Q8_0 | Gate |
+|---|---:|---:|---:|---:|---|
+| Q4_K_M | 0,018360 | 90,490% | 1,016366 | 0 điểm % | Qua |
+| Q8_0 | 0,001391 | 96,961% | 1,001475 | 0 điểm % | Qua |
+
+Q8_0 giữ phân phối gần BF16 hơn. Với Q4_K_M, mức trùng token đầu 90,490% nằm sát ngưỡng 90%, nên kết quả gate cần được kiểm lại nếu đổi dữ liệu đầu vào. [Số liệu và đáp án từng câu](../results/quant.json)
 
 ![Quant ladder](../results/quant.svg)
 
@@ -90,4 +106,8 @@ Q8_0 đạt knee 0,821 req/s ở 1 slot, goodput 0,793 req/s. Ở cùng mức t�
 
 ## Giới hạn
 
-[điền: điều gì có thể làm số của bạn sai hoặc không áp dụng được ở nơi khác: máy đang chạy app khác, số lần lặp, model nhỏ hơn đề, tập văn bản KLD nhỏ, task tiếng Việt chỉ 30 câu…]
+- Tôi đo Qwen3-1.7B, llama.cpp b12977 và Vulkan trên một máy. Bản 8B, engine khác hoặc cấu hình chia GPU khác cần phép đo riêng.
+- Mỗi mức tải có 20 request và một seed. Với cỡ mẫu này, p95 là giá trị lớn thứ hai, nên các lần đến dồn và quá trình làm nóng có thể làm knee dịch chuyển. Các request dùng chung khoảng 3.000 token đầu và đầu ra 32 token. Prefix lạnh, lịch sử dài hoặc câu trả lời dài hơn có thể cho knee thấp hơn.
+- ITL là khoảng cách giữa những sự kiện streaming có nội dung tại client. Các điểm tải 4 slot cho thấy chi phí lớn trên máy này, song phép đo không tách riêng ảnh hưởng của lượng VRAM, lập lịch và phần tính toán trên CPU.
+- Tập LogiX là dữ liệu tổng hợp và chỉ có 30 câu. Mức 70% và lỗi COD cho thấy cần rà soát câu trả lời trong nghiệp vụ thật. Tôi chưa chạy cửa context dài.
+- Phép đo KLD chỉ bao phủ 8 đoạn văn bản LogiX, nên ngưỡng này cần được kiểm lại trên dữ liệu sát lưu lượng thật trước khi mở rộng triển khai.
