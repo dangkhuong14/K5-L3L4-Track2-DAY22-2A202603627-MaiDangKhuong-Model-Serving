@@ -33,6 +33,16 @@ Trên `Qwen3-1.7B-Q4_K_M.gguf`, `-c 4096 -np 1 -v`, tôi đối chiếu dòng c�
 
 **Dự đoán trước khi chạy.** A sẽ có TTFT trung vị thấp nhất vì khối system và tool schema tạo một tiền tố ổn định. Tôi dự đoán B sẽ phải tính lại gần hết khối này khi thời gian ở đầu đổi, và `--cache-reuse 256` chỉ giúp nếu engine có thể ghép lại khối phía sau token đã đổi.
 
+Tôi dùng Q4_K_M với `-c 8192 -np 1`, sinh tối đa 8 token, chạy một lượt làm nóng riêng rồi đo 20 lượt mỗi biến thể. Các biến thể dùng cùng chuỗi câu hỏi và mốc giờ.
+
+| Bố cục | `--cache-reuse` | TTFT trung vị (ms) | `prompt_n` trung vị | `cache_n` trung vị |
+|---|---:|---:|---:|---:|
+| A · Khối cố định ở đầu | 0 | 102 | 42,5 | 2.990 |
+| B · Giờ ở đầu | 0 | 3.725 | 3.018,5 | 14 |
+| B · Giờ ở đầu | 256 | 3.611 | 3.018,5 | 14 |
+
+A có TTFT thấp hơn khoảng 36,6 lần so với B ở `reuse 0`. Cả hai phép đo B có cùng số token cache và số token tính lại ở trung vị. Giờ thay đổi làm khớp prefix dừng ở khoảng 14 token. Trong phiên bản này, cơ chế ghép đoạn có thể trượt qua phần dư ở cache khi prompt mới cắt một đoạn cũ. Token giờ mới vẫn chặn việc ghép phần cố định phía sau. [Số liệu từng lượt](../results/prompt_order.json)
+
 ![TTFT theo lượt](../results/prompt_order.svg)
 
 ## 3 · Quant ladder và gate
