@@ -1,6 +1,6 @@
 {
- "max_mean_kld": null,
- "min_same_top_pct": null,
- "max_vi_drop_pts": null,
- "why": ""
+ "max_mean_kld": 0.05,
+ "min_same_top_pct": 90,
+ "max_vi_drop_pts": 5,
+ "why": "Tôi giới hạn mức lệch phân phối và yêu cầu giữ token đứng đầu ở ít nhất 90% vị trí để giảm rủi ro đổi quyết định, đồng thời chấp nhận mất tối đa một câu đúng trên 30 tác vụ LogiX so với Q8_0."
 }

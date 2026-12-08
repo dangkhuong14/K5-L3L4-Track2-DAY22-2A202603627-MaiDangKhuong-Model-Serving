@@ -1,7 +1,6 @@
 # LAB 22 · Báo cáo: engine + quant nào cho Trợ lý Vận hành trên máy của chúng tôi?
 
-Nhóm: [điền tên, 1–3 người] · Máy: [điền chip, RAM, GPU nếu có] · Engine + phiên bản: [điền, ví dụ llama.cpp b12977]
-Model: [điền, ví dụ Qwen3-8B] · Ngày đo: [điền]
+**Mai Đăng Khương — 2A202603627**
 
 ## Khuyến nghị
 
@@ -20,7 +19,7 @@ Model: [điền, ví dụ Qwen3-8B] · Ngày đo: [điền]
 
 ## 2 · Thứ tự prompt
 
-[điền: TTFT trung vị của A, B (reuse 0), B (reuse 256) và cache_n. Trước khi đo bạn dự đoán gì? Kết quả có khác dự đoán không, vì sao?]
+**Dự đoán trước khi chạy.** A sẽ có TTFT trung vị thấp nhất vì khối system và tool schema tạo một tiền tố ổn định. Tôi dự đoán B sẽ phải tính lại gần hết khối này khi thời gian ở đầu đổi, và `--cache-reuse 256` chỉ giúp nếu engine có thể ghép lại khối phía sau token đã đổi.
 
 ![TTFT theo lượt](../results/prompt_order.svg)
 
@@ -33,6 +32,8 @@ Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): [điền ba 
 ![Quant ladder](../results/quant.svg)
 
 ## 4 · Knee
+
+**SLO ghi trước khi đo.** TTFT p95 ≤ 2 giây và ITL trung bình mỗi request ≤ 100 ms, kiểm ở phân vị 95 trên mỗi mức tải. Tôi dự đoán 2 slot có thể đẩy knee lên so với 1 slot, còn 4 slot có thể làm tăng ITL khi nhiều lượt cùng decode.
 
 [điền: p95 TTFT theo rate cho từng -np, knee của từng đường, đổi lại ITL thế nào khi thêm slot.]
 
